@@ -128,7 +128,7 @@ const TOUR_STEPS = [
   {
     targetId: "tour-workouts-btn",
     title: "Kreator Treningów & Tryb Sali 🏋️",
-    desc: "Układaj własne jednostki z wyszukiwarką lub importuj plany od znajomych kodem.",
+    desc: "Układaj własne jednostki, odpalaj pusty trening na żywo lub importuj plany od znajomych kodem.",
   },
   {
     targetId: "tour-competition-widget",
@@ -1079,14 +1079,33 @@ export default function Home() {
                   </button>
 
                   {isWorkoutDropdownOpen && (
-                    <div className="absolute left-0 bottom-full mb-2 w-52 bg-neutral-900 border border-neutral-700 rounded-2xl p-2 shadow-2xl z-50 space-y-1">
+                    <div className="absolute left-0 bottom-full mb-2 w-56 bg-neutral-900 border border-neutral-700 rounded-2xl p-2 shadow-2xl z-50 space-y-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsWorkoutDropdownOpen(false);
+                          setActiveSessionWorkout({
+                            id: "ad-hoc-session",
+                            title: `Trening ${new Date().toLocaleDateString("pl-PL")}`,
+                            description: "Sesja tworzona na żywo na sali",
+                            level: "Średniozaawansowany",
+                            exercise_ids: [],
+                            author_username: currentUser.username,
+                            created_at: new Date().toISOString(),
+                          });
+                        }}
+                        className="w-full text-left px-3 py-2 rounded-xl text-xs font-extrabold text-emerald-400 hover:bg-neutral-800 transition-colors flex items-center gap-2"
+                      >
+                        <span>⚡</span>
+                        <span>Pusty Trening (Na żywo)</span>
+                      </button>
                       <button
                         type="button"
                         onClick={() => {
                           setIsWorkoutDropdownOpen(false);
                           setIsWorkoutModalOpen(true);
                         }}
-                        className="w-full text-left px-3 py-2 rounded-xl text-xs font-semibold text-neutral-200 hover:bg-neutral-800 hover:text-emerald-400 transition-colors flex items-center gap-2"
+                        className="w-full text-left px-3 py-2 rounded-xl text-xs font-semibold text-neutral-200 hover:bg-neutral-800 hover:text-emerald-400 transition-colors flex items-center gap-2 border-t border-neutral-800/80 pt-1.5"
                       >
                         <span>✨</span>
                         <span>Stwórz Trening</span>
@@ -1498,10 +1517,26 @@ export default function Home() {
               </span>
               <div className="flex items-center gap-2">
                 <button
+                  onClick={() =>
+                    setActiveSessionWorkout({
+                      id: "ad-hoc-session",
+                      title: `Trening ${new Date().toLocaleDateString("pl-PL")}`,
+                      description: "Sesja tworzona na żywo na sali",
+                      level: "Średniozaawansowany",
+                      exercise_ids: [],
+                      author_username: currentUser.username,
+                      created_at: new Date().toISOString(),
+                    })
+                  }
+                  className="bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 font-bold text-xs px-3 py-1.5 rounded-lg transition-all"
+                >
+                  ⚡ Pusty Trening
+                </button>
+                <button
                   onClick={() => setIsWorkoutModalOpen(true)}
                   className="bg-emerald-500 hover:bg-emerald-400 text-black font-bold text-xs px-3 py-1.5 rounded-lg transition-all"
                 >
-                  + Stwórz
+                  + Szablon
                 </button>
                 <button
                   onClick={() => setIsImportModalOpen(true)}
@@ -1514,7 +1549,7 @@ export default function Home() {
 
             {visibleWorkouts.length === 0 ? (
               <div className="text-center py-12 text-neutral-500 text-xs border border-neutral-900 rounded-2xl">
-                Brak zapisanych treningów.
+                Brak zapisanych szablonów treningowych.
               </div>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -1836,6 +1871,23 @@ export default function Home() {
             exercises={exercises}
             onClose={() => setActiveSessionWorkout(null)}
             onPublishToTimeline={handlePublishWorkoutToTimeline}
+            onSaveAsNewTemplate={async (title, exerciseIds) => {
+              const { data, error } = await supabase
+                .from("workouts")
+                .insert([
+                  {
+                    title,
+                    description: "Zapisano z treningu na żywo",
+                    level: "Średniozaawansowany",
+                    exercise_ids: exerciseIds,
+                    author_username: currentUser.username,
+                  },
+                ])
+                .select();
+              if (!error && data) {
+                setWorkouts((prev) => [data[0], ...prev]);
+              }
+            }}
           />
         </>
       )}
