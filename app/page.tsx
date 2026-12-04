@@ -9,50 +9,17 @@ import {
   isDirectVideoUrl,
   MAX_CLOUDINARY_VIDEO_MB,
 } from "@/lib/cloudinary";
-
-interface Exercise {
-  id: string;
-  title: string;
-  category: string;
-  subcategory?: string;
-  equipment?: string;
-  difficulty: string;
-  short_description: string;
-  description?: string;
-  video_url?: string;
-  sources?: string[];
-  prerequisite_ids?: string[];
-}
-
-interface Workout {
-  id: string;
-  title: string;
-  description: string;
-  level: string;
-  exercise_ids: string[];
-  author_username?: string;
-  original_author?: string;
-  created_at: string;
-}
-
-interface Competition {
-  id: string;
-  name: string;
-  date: string;
-  location?: string;
-  owner_username?: string | null;
-}
-
-interface Challenge {
-  id: string;
-  title: string;
-  description: string;
-  difficulty: string;
-  video_url: string | null;
-  exercise_sequence: { id: string; title: string }[];
-  created_by: string;
-  created_at: string;
-}
+import {
+  Exercise,
+  Workout,
+  Competition,
+  Challenge,
+  UserProfile,
+} from "@/types/training";
+import CalendarModal from "@/components/CalendarModal";
+import FeedbackModal from "@/components/FeedbackModal";
+import WorkoutBuilderModal from "@/components/WorkoutBuilderModal";
+import ActiveSessionOverlay from "@/components/ActiveSessionOverlay";
 
 const EXERCISE_CATEGORIES = ["Tricking", "Plyometria", "Siła", "Rozciąganie"];
 
@@ -147,53 +114,31 @@ const STANDARD_DIFFICULTIES = [
   "Zaawansowany / Wyczyn",
 ];
 
-const POLISH_MONTHS = [
-  "Styczeń",
-  "Luty",
-  "Marzec",
-  "Kwiecień",
-  "Maj",
-  "Czerwiec",
-  "Lipiec",
-  "Sierpień",
-  "Wrzesień",
-  "Październik",
-  "Listopad",
-  "Grudzień",
-];
-
-const WEEKDAYS_SHORT = ["Pn", "Wt", "Śr", "Cz", "Pt", "So", "Nd"];
-
 const TOUR_STEPS = [
   {
     targetId: "tour-header",
     title: "Centrum Dowodzenia ROAD TO GOAT",
-    desc: "Witaj na platformie! Przeprowadzimy Cię bezpośrednio przez kluczowe elementy interfejsu.",
-    position: "bottom" as const,
+    desc: "Witaj na platformie! Krótko pokażemy Ci kluczowe funkcje po pierwszym zalogowaniu.",
   },
   {
     targetId: "tour-exercise-base",
     title: "Baza Ćwiczeń & Drzewko Skill Tree 📚",
-    desc: "Tutaj rozwijasz fundamenty trickingu, siły, plyo i rozciągania. Oznaczaj elementy, które już umiesz, a system ułoży pod Ciebie progresję.",
-    position: "bottom" as const,
+    desc: "Przeglądaj tricking, siłę, plyo i rozciąganie. Oznaczaj elementy przyciskiem '+ Umiem', aby śledzić postęp.",
   },
   {
     targetId: "tour-workouts-btn",
     title: "Kreator Treningów & Tryb Sali 🏋️",
-    desc: "W tym miejscu tworzysz własne jednostki lub importujesz plany od znajomych z ekipy. Na macie odpalasz Tryb Sali ze stoperem.",
-    position: "bottom" as const,
+    desc: "Układaj własne jednostki z wyszukiwarką lub importuj plany od znajomych kodem.",
   },
   {
     targetId: "tour-competition-widget",
-    title: "Kalendarz Celów & Startów 🏆",
-    desc: "Kliknij, aby otworzyć kalendarz, dodać swój start lub cel i podejrzeć plany innych osób z ekipy!",
-    position: "top" as const,
+    title: "Kalendarz Celów & Startów 📅",
+    desc: "Kliknij, aby dodać swój cel lub start i podejrzeć plany reszty ekipy.",
   },
   {
     targetId: "tour-timeline-btn",
-    title: "Timeline & Tygodniowe Wyzwania 🎬",
-    desc: "Tutaj wrzucasz nagrania z sali, oznaczasz tygodniowe wyzwania i zbierasz feedback.",
-    position: "bottom" as const,
+    title: "Timeline & Zgłoszenia 🎬",
+    desc: "Wrzucaj wideo na Timeline, a jeśli widzisz błąd w opisie lub filmie — zgłoś go przyciskiem Zgłoszenia.",
   },
 ];
 
@@ -215,7 +160,9 @@ export default function Home() {
   const [exercises, setExercises] = useState<Exercise[]>([]);
   const [workouts, setWorkouts] = useState<Workout[]>([]);
   const [challenges, setChallenges] = useState<Challenge[]>([]);
+  const [competitions, setCompetitions] = useState<Competition[]>([]);
   const [loading, setLoading] = useState(true);
+
   const [activeCategory, setActiveCategory] = useState("Tricking");
   const [activeSubcategory, setActiveSubcategory] = useState("Wszystkie podkategorie");
   const [activeEquipment, setActiveEquipment] = useState("Wszystki sprzęt");
@@ -227,6 +174,7 @@ export default function Home() {
   const exerciseDropdownRef = useRef<HTMLDivElement>(null);
   const workoutDropdownRef = useRef<HTMLDivElement>(null);
 
+  // Samouczek wyłącznie przy pierwszym logowaniu użytkownika
   const [isTutorialOpen, setIsTutorialOpen] = useState(false);
   const [tutorialStep, setTutorialStep] = useState(0);
   const [targetRect, setTargetRect] = useState<DOMRect | null>(null);
@@ -244,8 +192,9 @@ export default function Home() {
   ]);
   const [currentHeroIdx, setCurrentHeroIdx] = useState(0);
   const [hasNewTimelinePosts, setHasNewTimelinePosts] = useState(false);
+  const [unreadReportsCount, setUnreadReportsCount] = useState(0);
 
-  const [currentUser, setCurrentUser] = useState<{ username: string; role: "athlete" | "coach" } | null>(null);
+  const [currentUser, setCurrentUser] = useState<UserProfile | null>(null);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [authMode, setAuthMode] = useState<"login" | "register">("login");
   const [authUsername, setAuthUsername] = useState("");
@@ -253,18 +202,13 @@ export default function Home() {
   const [authTeamCode, setAuthTeamCode] = useState("");
   const [authIsCoach, setAuthIsCoach] = useState(false);
 
-  // Kalendarz wydarzeń i celów
-  const [competitions, setCompetitions] = useState<Competition[]>([]);
+  // Modale wydzielone
   const [isCompManagerOpen, setIsCompManagerOpen] = useState(false);
-  const [editingCompId, setEditingCompId] = useState<string | null>(null);
-  const [compForm, setCompForm] = useState({ name: "", date: "", location: "" });
-  const [calendarScope, setCalendarScope] = useState<"mine" | "team">("team");
-  const [calendarMonth, setCalendarMonth] = useState<Date>(() => {
-    const now = new Date();
-    return new Date(now.getFullYear(), now.getMonth(), 1);
-  });
-  const [selectedCalendarDate, setSelectedCalendarDate] = useState<string | null>(null);
+  const [isFeedbackModalOpen, setIsFeedbackModalOpen] = useState(false);
+  const [isWorkoutModalOpen, setIsWorkoutModalOpen] = useState(false);
+  const [activeSessionWorkout, setActiveSessionWorkout] = useState<Workout | null>(null);
 
+  // Modal Wyzwań
   const [isChallengeModalOpen, setIsChallengeModalOpen] = useState(false);
   const [challengeForm, setChallengeForm] = useState({
     title: "",
@@ -280,30 +224,10 @@ export default function Home() {
   const [challengeUploadStatus, setChallengeUploadStatus] = useState("");
 
   const [expandedCardIds, setExpandedCardIds] = useState<Record<string, boolean>>({});
-
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingExerciseId, setEditingExerciseId] = useState<string | null>(null);
-  const [isWorkoutModalOpen, setIsWorkoutModalOpen] = useState(false);
-
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
   const [importCode, setImportCode] = useState("");
-
-  const [workoutForm, setWorkoutForm] = useState({
-    title: "",
-    description: "",
-    level: "Średniozaawansowany",
-    warmup_ids: [] as string[],
-    strength_ids: [] as string[],
-    skill_ids: [] as string[],
-    cooldown_ids: [] as string[],
-  });
-
-  const [activeSessionWorkout, setActiveSessionWorkout] = useState<Workout | null>(null);
-  const [sessionCompletedIds, setSessionCompletedIds] = useState<string[]>([]);
-  const [sessionElapsedTime, setSessionElapsedTime] = useState(0);
-  const [restTimerSeconds, setRestTimerSeconds] = useState<number | null>(null);
-  const sessionTimerRef = useRef<NodeJS.Timeout | null>(null);
-  const restTimerRef = useRef<NodeJS.Timeout | null>(null);
 
   const [formData, setFormData] = useState({
     title: "",
@@ -361,11 +285,7 @@ export default function Home() {
     return () => clearInterval(timer);
   }, [heroImages]);
 
-  const checkTimelineUnread = async (userLoggedIn: boolean) => {
-    if (!userLoggedIn) {
-      setHasNewTimelinePosts(false);
-      return;
-    }
+  const checkUnreadBadges = async (user: UserProfile) => {
     const { data: latestPost } = await supabase
       .from("progress_submissions")
       .select("created_at")
@@ -377,6 +297,14 @@ export default function Home() {
       const lastReadTimeStr = localStorage.getItem("timeline_last_read");
       const lastReadTime = lastReadTimeStr ? parseInt(lastReadTimeStr, 10) : 0;
       setHasNewTimelinePosts(latestPostTime > lastReadTime);
+    }
+
+    if (user.role === "coach") {
+      const { count } = await supabase
+        .from("feedback_reports")
+        .select("*", { count: "exact", head: true })
+        .eq("status", "Nowe");
+      setUnreadReportsCount(count || 0);
     }
   };
 
@@ -393,36 +321,22 @@ export default function Home() {
 
   const fetchData = async () => {
     setLoading(true);
-    const { data: exData } = await supabase
-      .from("exercises")
-      .select(
-        "id, title, category, subcategory, equipment, difficulty, short_description, description, video_url, sources, prerequisite_ids"
-      )
-      .order("created_at", { ascending: false });
+    const [exRes, woRes, compRes, chRes] = await Promise.all([
+      supabase
+        .from("exercises")
+        .select(
+          "id, title, category, subcategory, equipment, difficulty, short_description, description, video_url, sources, prerequisite_ids"
+        )
+        .order("created_at", { ascending: false }),
+      supabase.from("workouts").select("*").order("created_at", { ascending: false }),
+      supabase.from("competitions").select("*").order("date", { ascending: true }),
+      supabase.from("challenges").select("*").order("created_at", { ascending: false }),
+    ]);
 
-    if (exData) setExercises(exData);
-
-    const { data: woData } = await supabase
-      .from("workouts")
-      .select("*")
-      .order("created_at", { ascending: false });
-
-    if (woData) setWorkouts(woData);
-
-    const { data: compData } = await supabase
-      .from("competitions")
-      .select("*")
-      .order("date", { ascending: true });
-
-    if (compData) setCompetitions(compData);
-
-    const { data: chData } = await supabase
-      .from("challenges")
-      .select("*")
-      .order("created_at", { ascending: false });
-
-    if (chData) setChallenges(chData);
-
+    if (exRes.data) setExercises(exRes.data);
+    if (woRes.data) setWorkouts(woRes.data);
+    if (compRes.data) setCompetitions(compRes.data);
+    if (chRes.data) setChallenges(chRes.data);
     setLoading(false);
   };
 
@@ -438,15 +352,11 @@ export default function Home() {
 
         if (res.ok) {
           const data = await res.json();
-          setCurrentUser(data.user);
-          localStorage.setItem("goat_athlete_profile", JSON.stringify(data.user));
-          checkTimelineUnread(true);
-          await fetchMasteredSkills(data.user.username);
-
-          const seenTutorial = localStorage.getItem("goat_tutorial_seen");
-          if (!seenTutorial) {
-            startGuidedTour();
-          }
+          const user: UserProfile = data.user;
+          setCurrentUser(user);
+          localStorage.setItem("goat_athlete_profile", JSON.stringify(user));
+          checkUnreadBadges(user);
+          await fetchMasteredSkills(user.username);
         } else {
           setCurrentUser(null);
           localStorage.removeItem("goat_athlete_profile");
@@ -461,9 +371,15 @@ export default function Home() {
     fetchData();
   }, []);
 
-  const startGuidedTour = () => {
-    setTutorialStep(0);
-    setIsTutorialOpen(true);
+  // Samouczek
+  const triggerTutorialForFirstLogin = (username: string) => {
+    const storageKey = `goat_tutorial_seen_${username.trim().toLowerCase()}`;
+    const alreadySeen = localStorage.getItem(storageKey);
+    if (!alreadySeen) {
+      localStorage.setItem(storageKey, "true");
+      setTutorialStep(0);
+      setIsTutorialOpen(true);
+    }
   };
 
   useEffect(() => {
@@ -483,139 +399,51 @@ export default function Home() {
   }, [tutorialStep, isTutorialOpen]);
 
   const closeTutorial = () => {
+    if (currentUser) {
+      localStorage.setItem(
+        `goat_tutorial_seen_${currentUser.username.trim().toLowerCase()}`,
+        "true"
+      );
+    }
     setIsTutorialOpen(false);
-    localStorage.setItem("goat_tutorial_seen", "true");
     setTargetRect(null);
-  };
-
-  const nextTutorialStep = () => {
-    if (tutorialStep < TOUR_STEPS.length - 1) {
-      setTutorialStep((prev) => prev + 1);
-    } else {
-      closeTutorial();
-    }
-  };
-
-  const prevTutorialStep = () => {
-    if (tutorialStep > 0) {
-      setTutorialStep((prev) => prev - 1);
-    }
   };
 
   const toggleMasteredSkill = async (exerciseId: string) => {
     if (!currentUser) {
-      alert("Zaloguj się, aby oznaczać opanowane tricki i śledzić swój postęp!");
+      alert("Zaloguj się, aby oznaczać opanowane tricki!");
       return;
     }
 
     const alreadyMastered = masteredSkillIds.includes(exerciseId);
-
     if (alreadyMastered) {
       const { error } = await supabase
         .from("mastered_skills")
         .delete()
         .eq("username", currentUser.username)
         .eq("exercise_id", exerciseId);
-
-      if (!error) {
-        setMasteredSkillIds((prev) => prev.filter((id) => id !== exerciseId));
-      }
+      if (!error) setMasteredSkillIds((prev) => prev.filter((id) => id !== exerciseId));
     } else {
       const { error } = await supabase
         .from("mastered_skills")
         .insert([{ username: currentUser.username, exercise_id: exerciseId }]);
-
-      if (!error) {
-        setMasteredSkillIds((prev) => [...prev, exerciseId]);
-      }
+      if (!error) setMasteredSkillIds((prev) => [...prev, exerciseId]);
     }
   };
 
   const recommendedSkill = useMemo(() => {
     if (!currentUser || exercises.length === 0) return null;
-
-    const candidate = exercises.find((ex) => {
-      if (ex.category !== "Tricking") return false;
-      if (masteredSkillIds.includes(ex.id)) return false;
-      if (!ex.prerequisite_ids || ex.prerequisite_ids.length === 0) return true;
-
-      return ex.prerequisite_ids.every((prereqId) =>
-        masteredSkillIds.includes(prereqId)
-      );
-    });
-
-    return candidate || null;
-  }, [exercises, masteredSkillIds, currentUser]);
-
-  useEffect(() => {
-    if (activeSessionWorkout) {
-      sessionTimerRef.current = setInterval(() => {
-        setSessionElapsedTime((prev) => prev + 1);
-      }, 1000);
-    } else {
-      if (sessionTimerRef.current) clearInterval(sessionTimerRef.current);
-      setSessionElapsedTime(0);
-      setSessionCompletedIds([]);
-      setRestTimerSeconds(null);
-    }
-    return () => {
-      if (sessionTimerRef.current) clearInterval(sessionTimerRef.current);
-    };
-  }, [activeSessionWorkout]);
-
-  useEffect(() => {
-    if (restTimerSeconds !== null && restTimerSeconds > 0) {
-      restTimerRef.current = setInterval(() => {
-        setRestTimerSeconds((prev) => {
-          if (prev === null || prev <= 1) {
-            playBeep();
-            return null;
-          }
-          return prev - 1;
-        });
-      }, 1000);
-    } else if (restTimerSeconds === 0) {
-      playBeep();
-      setRestTimerSeconds(null);
-    }
-    return () => {
-      if (restTimerRef.current) clearInterval(restTimerRef.current);
-    };
-  }, [restTimerSeconds]);
-
-  const playBeep = () => {
-    try {
-      const audioCtx = new (window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext)();
-      const osc = audioCtx.createOscillator();
-      const gain = audioCtx.createGain();
-      osc.type = "sine";
-      osc.frequency.setValueAtTime(880, audioCtx.currentTime);
-      gain.gain.setValueAtTime(0.15, audioCtx.currentTime);
-      osc.connect(gain);
-      gain.connect(audioCtx.destination);
-      osc.start();
-      osc.stop(audioCtx.currentTime + 0.3);
-    } catch {
-      // Audio fallback
-    }
-  };
-
-  const handleStartRest = (seconds: number) => {
-    if (restTimerRef.current) clearInterval(restTimerRef.current);
-    setRestTimerSeconds(seconds);
-  };
-
-  const toggleSessionExerciseCheck = (id: string) => {
-    setSessionCompletedIds((prev) =>
-      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+    return (
+      exercises.find((ex) => {
+        if (ex.category !== "Tricking") return false;
+        if (masteredSkillIds.includes(ex.id)) return false;
+        if (!ex.prerequisite_ids || ex.prerequisite_ids.length === 0) return true;
+        return ex.prerequisite_ids.every((prereqId) =>
+          masteredSkillIds.includes(prereqId)
+        );
+      }) || null
     );
-  };
-
-  const formatTimerDigits = (totalSec: number) => {
-    const mins = Math.floor(totalSec / 60);
-    const secs = totalSec % 60;
-    return `${mins.toString().padStart(2, "0")}:${secs.toString().padStart(2, "0")}`;
-  };
+  }, [exercises, masteredSkillIds, currentUser]);
 
   const handlePublishWorkoutToTimeline = async (wo: Workout, durationStr: string) => {
     if (!currentUser) return;
@@ -623,7 +451,6 @@ export default function Home() {
       `Dodaj komentarz z treningu "${wo.title}" (lub zostaw puste):`,
       `Ukończono cały plan! Czas trwania jednostki: ${durationStr}`
     );
-
     if (notesInput === null) return;
 
     const payload = {
@@ -647,18 +474,17 @@ export default function Home() {
 
   const handleCopyShareCode = (workoutId: string, title: string) => {
     navigator.clipboard.writeText(workoutId);
-    alert(`Skopiowano kod treningu "${title}"! Przekaż go innej osobie.`);
+    alert(`Skopiowano kod treningu "${title}"!`);
   };
 
   const handleImportWorkout = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!importCode.trim() || !currentUser) return;
 
-    const cleanId = importCode.trim();
     const { data: targetWorkout, error } = await supabase
       .from("workouts")
       .select("*")
-      .eq("id", cleanId)
+      .eq("id", importCode.trim())
       .single();
 
     if (error || !targetWorkout) {
@@ -684,23 +510,14 @@ export default function Home() {
       setWorkouts((prev) => [inserted[0], ...prev]);
       setIsImportModalOpen(false);
       setImportCode("");
-      alert(`Zaimportowano trening od zawodnika "${payload.original_author}"!`);
-    } else {
-      alert("Błąd importu: " + insertErr?.message);
+      alert(`Zaimportowano trening od "${payload.original_author}"!`);
     }
   };
 
   const handleAuthSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const cleanNick = authUsername.trim();
-    if (!cleanNick) {
-      alert("Wpisz swój nick!");
-      return;
-    }
-    if (!authPassword) {
-      alert("Wpisz hasło!");
-      return;
-    }
+    if (!cleanNick || !authPassword) return;
 
     try {
       const res = await fetch("/api/auth/login", {
@@ -716,27 +533,25 @@ export default function Home() {
       });
 
       const data = await res.json();
-
       if (!res.ok) {
         alert(data.error || "Błąd uwierzytelniania.");
         return;
       }
 
-      setCurrentUser(data.user);
-      localStorage.setItem("goat_athlete_profile", JSON.stringify(data.user));
+      const user: UserProfile = data.user;
+      setCurrentUser(user);
+      localStorage.setItem("goat_athlete_profile", JSON.stringify(user));
       localStorage.setItem("goat_auth_token", data.token);
 
       setIsAuthModalOpen(false);
       setAuthUsername("");
       setAuthPassword("");
       setAuthTeamCode("");
-      checkTimelineUnread(true);
-      await fetchMasteredSkills(data.user.username);
+      checkUnreadBadges(user);
+      await fetchMasteredSkills(user.username);
 
-      if (authMode === "register") {
-        localStorage.removeItem("goat_tutorial_seen");
-        startGuidedTour();
-      }
+      // Odpal samouczek wyłącznie przy pierwszym zalogowaniu na tym koncie
+      triggerTutorialForFirstLogin(user.username);
     } catch {
       alert("Błąd połączenia z serwerem logowania.");
     }
@@ -746,65 +561,36 @@ export default function Home() {
     try {
       await fetch("/api/auth/logout", { method: "POST" });
     } catch {
-      // Ignoruj błąd
+      // Ignoruj
     }
     setCurrentUser(null);
     setMasteredSkillIds([]);
+    setUnreadReportsCount(0);
     localStorage.removeItem("goat_athlete_profile");
     localStorage.removeItem("goat_auth_token");
     setHasNewTimelinePosts(false);
-    if (activeCategory === "Własne treningi") {
-      setActiveCategory("Tricking");
-    }
-  };
-
-  const toggleExpand = (id: string) => {
-    setExpandedCardIds((prev) => ({ ...prev, [id]: !prev[id] }));
+    if (activeCategory === "Własne treningi") setActiveCategory("Tricking");
   };
 
   const formatUrl = (url: string) => {
     if (!url) return "";
     if (url.includes("youtube.com/watch?v=")) {
-      const videoId = url.split("v=")[1]?.split("&")[0];
-      return `https://www.youtube.com/embed/${videoId}`;
+      return `https://www.youtube.com/embed/${url.split("v=")[1]?.split("&")[0]}`;
     }
     if (url.includes("youtu.be/")) {
-      const videoId = url.split("youtu.be/")[1]?.split("?")[0];
-      return `https://www.youtube.com/embed/${videoId}`;
+      return `https://www.youtube.com/embed/${url.split("youtu.be/")[1]?.split("?")[0]}`;
     }
     if (url.includes("youtube.com/shorts/")) {
-      const videoId = url.split("shorts/")[1]?.split("?")[0];
-      return `https://www.youtube.com/embed/${videoId}`;
+      return `https://www.youtube.com/embed/${url.split("shorts/")[1]?.split("?")[0]}`;
     }
     if (url.includes("drive.google.com/file/d/")) {
-      const fileId = url.split("/d/")[1]?.split("/")[0];
-      return `https://drive.google.com/file/d/${fileId}/preview`;
+      return `https://drive.google.com/file/d/${url.split("/d/")[1]?.split("/")[0]}/preview`;
     }
     if (url.includes("open.spotify.com/playlist/")) {
       const playlistId = url.split("playlist/")[1]?.split("?")[0];
       return `https://open.spotify.com/embed/playlist/${playlistId}?utm_source=generator&theme=0`;
     }
     return url;
-  };
-
-  const handleChallengeFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0] || null;
-    if (!file) {
-      setChallengeFile(null);
-      return;
-    }
-
-    const sizeMb = file.size / (1024 * 1024);
-    if (sizeMb > MAX_CLOUDINARY_VIDEO_MB) {
-      alert(
-        `Plik jest za duży (${sizeMb.toFixed(1)} MB). Maksymalny rozmiar to ${MAX_CLOUDINARY_VIDEO_MB} MB.`
-      );
-      e.target.value = "";
-      setChallengeFile(null);
-      return;
-    }
-
-    setChallengeFile(file);
   };
 
   const handleSaveChallenge = async (e: React.FormEvent) => {
@@ -827,8 +613,6 @@ export default function Home() {
       } else if (challengeUploadMode === "link" && challengeForm.video_url.trim()) {
         finalVideoUrl = formatUrl(challengeForm.video_url.trim());
       }
-
-      setChallengeUploadStatus("Zapisywanie wyzwania...");
 
       const payload = {
         title: challengeForm.title.trim(),
@@ -853,7 +637,6 @@ export default function Home() {
           sequence: [],
         });
         setChallengeFile(null);
-        setChallengeSearchTerm("");
         setActiveCategory("Wyzwania");
       }
     } catch (err: unknown) {
@@ -861,14 +644,6 @@ export default function Home() {
     } finally {
       setSavingChallenge(false);
       setChallengeUploadStatus("");
-    }
-  };
-
-  const handleDeleteChallenge = async (ch: Challenge) => {
-    if (!confirm(`Czy na pewno usunąć wyzwanie "${ch.title}"?`)) return;
-    const { error } = await supabase.from("challenges").delete().eq("id", ch.id);
-    if (!error) {
-      setChallenges((prev) => prev.filter((item) => item.id !== ch.id));
     }
   };
 
@@ -888,7 +663,10 @@ export default function Home() {
       equipment: formData.category === "Siła" ? formData.equipment : null,
       difficulty: formData.category === "Muzyka" ? "Playlista" : formData.difficulty,
       short_description: formData.short_description,
-      description: formData.category === "Muzyka" ? "" : (formData.description || formData.short_description),
+      description:
+        formData.category === "Muzyka"
+          ? ""
+          : formData.description || formData.short_description,
       sources: formattedSources,
       video_url: formattedSources[0] || "",
       prerequisite_ids: formData.category === "Muzyka" ? [] : formData.prerequisite_ids,
@@ -917,140 +695,12 @@ export default function Home() {
     }
   };
 
-  const handleSaveStructuredWorkout = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!workoutForm.title || !currentUser) return;
-
-    const combinedIds = [
-      ...workoutForm.warmup_ids,
-      ...workoutForm.strength_ids,
-      ...workoutForm.skill_ids,
-      ...workoutForm.cooldown_ids,
-    ];
-
-    const payload = {
-      title: workoutForm.title,
-      description: workoutForm.description,
-      level: workoutForm.level,
-      exercise_ids: combinedIds,
-      author_username: currentUser.username,
-    };
-
-    const { data, error } = await supabase.from("workouts").insert([payload]).select();
-
-    if (!error && data) {
-      const newWorkout = data[0];
-      setWorkouts((prev) => [newWorkout, ...prev]);
-      setIsWorkoutModalOpen(false);
-      setWorkoutForm({
-        title: "",
-        description: "",
-        level: "Średniozaawansowany",
-        warmup_ids: [],
-        strength_ids: [],
-        skill_ids: [],
-        cooldown_ids: [],
-      });
-      setActiveCategory("Własne treningi");
-
-      if (confirm(`Trening "${newWorkout.title}" zapisany! Czy chcesz go teraz odpalić na sali?`)) {
-        setActiveSessionWorkout(newWorkout);
-      }
-    } else if (error) {
-      alert("Błąd: " + error.message);
-    }
-  };
-
   const handleDeleteWorkout = async (id: string, title: string) => {
     if (!confirm(`Czy na pewno usunąć trening "${title}"?`)) return;
     const { error } = await supabase.from("workouts").delete().eq("id", id);
-    if (!error) {
-      setWorkouts((prev) => prev.filter((w) => w.id !== id));
-    }
+    if (!error) setWorkouts((prev) => prev.filter((w) => w.id !== id));
   };
 
-  const toggleSelectExercise = (
-    listKey: "warmup_ids" | "strength_ids" | "skill_ids" | "cooldown_ids",
-    id: string
-  ) => {
-    setWorkoutForm((prev) => {
-      const exists = prev[listKey].includes(id);
-      return {
-        ...prev,
-        [listKey]: exists
-          ? prev[listKey].filter((x) => x !== id)
-          : [...prev[listKey], id],
-      };
-    });
-  };
-
-  // Zapisywanie własnego wydarzenia / celu w kalendarzu
-  const handleSaveCompetition = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!currentUser || !compForm.name.trim() || !compForm.date) return;
-
-    if (editingCompId) {
-      const { data, error } = await supabase
-        .from("competitions")
-        .update({
-          name: compForm.name.trim(),
-          date: compForm.date,
-          location: compForm.location.trim(),
-        })
-        .eq("id", editingCompId)
-        .select();
-
-      if (!error && data) {
-        setCompetitions((prev) =>
-          prev
-            .map((c) => (c.id === editingCompId ? data[0] : c))
-            .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
-        );
-        setEditingCompId(null);
-        setCompForm({ name: "", date: "", location: "" });
-      }
-    } else {
-      const payload = {
-        name: compForm.name.trim(),
-        date: compForm.date,
-        location: compForm.location.trim(),
-        owner_username: currentUser.username,
-      };
-
-      const { data, error } = await supabase.from("competitions").insert([payload]).select();
-      if (!error && data) {
-        setCompetitions((prev) =>
-          [...prev, data[0]].sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
-        );
-        setCompForm({ name: "", date: "", location: "" });
-      }
-    }
-  };
-
-  const handleDeleteCompetition = async (comp: Competition) => {
-    if (!currentUser) return;
-    const isOwner =
-      comp.owner_username?.trim().toLowerCase() ===
-      currentUser.username.trim().toLowerCase();
-    const isCoach = currentUser.role === "coach";
-
-    if (!isOwner && !isCoach) {
-      alert("Możesz usuwać wyłącznie własne cele i wydarzenia.");
-      return;
-    }
-
-    if (!confirm(`Czy na pewno usunąć "${comp.name}"?`)) return;
-    const { error } = await supabase.from("competitions").delete().eq("id", comp.id);
-    if (!error) {
-      setCompetitions((prev) => prev.filter((c) => c.id !== comp.id));
-      if (editingCompId === comp.id) {
-        setEditingCompId(null);
-        setCompForm({ name: "", date: "", location: "" });
-      }
-    }
-  };
-
-  // Wyłącznie WŁASNE wydarzenia/cele aktualnego użytkownika na kafelek strony głównej
   const myCompetitions = useMemo(() => {
     if (!currentUser) return [];
     const me = currentUser.username.trim().toLowerCase();
@@ -1074,33 +724,6 @@ export default function Home() {
   const calculatedPhase = useMemo(() => {
     return nextCompetition ? calculateCompetitionPhase(nextCompetition.date) : "";
   }, [nextCompetition]);
-
-  // Wydarzenia widoczne w kalendarzu zależnie od przełącznika (Moje / Cała ekipa)
-  const calendarEvents = useMemo(() => {
-    if (calendarScope === "mine") return myCompetitions;
-    return competitions;
-  }, [calendarScope, myCompetitions, competitions]);
-
-  // Budowa siatki dni bieżącego miesiąca w kalendarzu
-  const calendarDaysGrid = useMemo(() => {
-    const year = calendarMonth.getFullYear();
-    const month = calendarMonth.getMonth();
-    const firstDayOfMonth = new Date(year, month, 1);
-    const daysInMonth = new Date(year, month + 1, 0).getDate();
-    // Poniedziałek = 0 ... Niedziela = 6
-    const startOffset = (firstDayOfMonth.getDay() + 6) % 7;
-
-    const cells: { dateStr: string | null; dayNum: number | null }[] = [];
-    for (let i = 0; i < startOffset; i++) {
-      cells.push({ dateStr: null, dayNum: null });
-    }
-    for (let d = 1; d <= daysInMonth; d++) {
-      const mm = String(month + 1).padStart(2, "0");
-      const dd = String(d).padStart(2, "0");
-      cells.push({ dateStr: `${year}-${mm}-${dd}`, dayNum: d });
-    }
-    return cells;
-  }, [calendarMonth]);
 
   const visibleWorkouts = useMemo(() => {
     if (!currentUser) return [];
@@ -1137,13 +760,15 @@ export default function Home() {
       }
 
       if (activeCategory === "Siła" && activeEquipment !== "Wszystki sprzęt") {
-        if (item.equipment !== activeEquipment) {
-          return false;
-        }
+        if (item.equipment !== activeEquipment) return false;
       }
 
       if (activeCategory === "Tricking" && activeTrickingLevel !== "Wszystkie poziomy") {
-        if (!item.difficulty?.toLowerCase().includes(activeTrickingLevel.split(":")[0].toLowerCase())) {
+        if (
+          !item.difficulty
+            ?.toLowerCase()
+            .includes(activeTrickingLevel.split(":")[0].toLowerCase())
+        ) {
           return false;
         }
       }
@@ -1159,11 +784,7 @@ export default function Home() {
       const levelB = getLevelWeight(b.difficulty);
       if (levelA !== levelB) return levelA - levelB;
 
-      const prereqsA = a.prerequisite_ids?.length || 0;
-      const prereqsB = b.prerequisite_ids?.length || 0;
-      if (prereqsA !== prereqsB) return prereqsA - prereqsB;
-
-      return 0;
+      return (a.prerequisite_ids?.length || 0) - (b.prerequisite_ids?.length || 0);
     });
   }, [exercises, activeCategory, activeSubcategory, activeEquipment, activeTrickingLevel, searchTerm]);
 
@@ -1187,7 +808,6 @@ export default function Home() {
       {isTutorialOpen && (
         <div className="fixed inset-0 z-50 pointer-events-auto">
           <div className="absolute inset-0 bg-black/80 transition-all duration-300" />
-
           {targetRect && (
             <div
               className="absolute border-2 border-emerald-400 rounded-2xl shadow-[0_0_25px_rgba(52,211,153,0.4)] pointer-events-none transition-all duration-300"
@@ -1233,7 +853,7 @@ export default function Home() {
 
             <div className="flex items-center justify-between pt-2 border-t border-neutral-800">
               <button
-                onClick={prevTutorialStep}
+                onClick={() => setTutorialStep((prev) => Math.max(0, prev - 1))}
                 disabled={tutorialStep === 0}
                 className={`text-xs px-3 py-1.5 rounded-xl font-medium ${
                   tutorialStep === 0
@@ -1245,8 +865,12 @@ export default function Home() {
               </button>
 
               <button
-                onClick={nextTutorialStep}
-                className="bg-emerald-500 hover:bg-emerald-400 text-black font-extrabold text-xs px-4 py-2 rounded-xl transition-all flex items-center gap-1 shadow-md shadow-emerald-500/20"
+                onClick={() =>
+                  tutorialStep < TOUR_STEPS.length - 1
+                    ? setTutorialStep((prev) => prev + 1)
+                    : closeTutorial()
+                }
+                className="bg-emerald-500 hover:bg-emerald-400 text-black font-extrabold text-xs px-4 py-2 rounded-xl transition-all flex items-center gap-1 shadow-md"
               >
                 <span>{tutorialStep === TOUR_STEPS.length - 1 ? "Gotowe!" : "Dalej"}</span>
                 <span>➔</span>
@@ -1277,7 +901,24 @@ export default function Home() {
         </div>
 
         <div className="relative max-w-6xl mx-auto px-4 md:px-8 pt-4 pb-6 flex flex-col justify-between min-h-[300px] md:min-h-[500px]">
-          <div className="flex items-center justify-end gap-2 w-full">
+          {/* GÓRNA NAWIGACJA */}
+          <div className="flex flex-wrap items-center justify-end gap-2 w-full">
+            {currentUser && (
+              <button
+                type="button"
+                onClick={() => setIsFeedbackModalOpen(true)}
+                className="relative flex items-center gap-1.5 bg-neutral-900/90 border border-neutral-700/80 hover:border-amber-500/60 rounded-xl px-3 py-1.5 text-xs font-semibold text-neutral-200 transition-all"
+              >
+                <span>🐛</span>
+                <span>Zgłoszenia</span>
+                {currentUser.role === "coach" && unreadReportsCount > 0 && (
+                  <span className="bg-red-500 text-white text-[10px] font-black px-1.5 py-0.2 rounded-full">
+                    {unreadReportsCount}
+                  </span>
+                )}
+              </button>
+            )}
+
             <Link
               id="tour-timeline-btn"
               href="/timeline"
@@ -1335,7 +976,8 @@ export default function Home() {
               {currentUser && recommendedSkill && (
                 <div className="inline-flex flex-wrap items-center gap-2 bg-emerald-950/60 border border-emerald-500/40 p-2 rounded-xl backdrop-blur-md">
                   <span className="text-xs text-neutral-200">
-                    🎯 Następny krok: <strong className="text-emerald-300">{recommendedSkill.title}</strong>
+                    🎯 Następny krok:{" "}
+                    <strong className="text-emerald-300">{recommendedSkill.title}</strong>
                   </span>
                   <button
                     onClick={() => setShowRecommendationModal(true)}
@@ -1347,14 +989,10 @@ export default function Home() {
               )}
             </div>
 
-            {/* KAFELEK WYDARZEŃ / CELÓW (TYLKO WŁASNE NA GŁÓWNEJ + OTWIERA KALENDARZ) */}
             {currentUser && (
               <div
                 id="tour-competition-widget"
-                onClick={() => {
-                  setSelectedCalendarDate(null);
-                  setIsCompManagerOpen(true);
-                }}
+                onClick={() => setIsCompManagerOpen(true)}
                 className="bg-neutral-900/90 backdrop-blur-md border border-neutral-800 hover:border-emerald-500/50 rounded-2xl p-3.5 shadow-xl cursor-pointer transition-all text-left"
               >
                 <div className="flex items-center justify-between border-b border-neutral-800/80 pb-1.5 mb-2">
@@ -1412,7 +1050,8 @@ export default function Home() {
                       category: baseCat,
                       subcategory: SUBCATEGORIES_CONFIG[baseCat]?.[1] || "",
                       equipment: EQUIPMENT_LIST[1],
-                      difficulty: baseCat === "Tricking" ? "Lvl 1: Fundamenty" : STANDARD_DIFFICULTIES[0],
+                      difficulty:
+                        baseCat === "Tricking" ? "Lvl 1: Fundamenty" : STANDARD_DIFFICULTIES[0],
                       short_description: "",
                       description: "",
                       sources: [""],
@@ -1425,7 +1064,11 @@ export default function Home() {
                   + Dodaj
                 </button>
 
-                <div className="relative inline-block flex-1 sm:flex-none" ref={workoutDropdownRef} id="tour-workouts-btn">
+                <div
+                  className="relative inline-block flex-1 sm:flex-none"
+                  ref={workoutDropdownRef}
+                  id="tour-workouts-btn"
+                >
                   <button
                     type="button"
                     onClick={() => setIsWorkoutDropdownOpen((prev) => !prev)}
@@ -1464,10 +1107,7 @@ export default function Home() {
                 </div>
 
                 <button
-                  onClick={() => {
-                    setSelectedCalendarDate(null);
-                    setIsCompManagerOpen(true);
-                  }}
+                  onClick={() => setIsCompManagerOpen(true)}
                   className="bg-neutral-900 hover:bg-neutral-800 text-neutral-200 border border-neutral-700 px-3 py-2 rounded-xl text-xs font-semibold flex-1 sm:flex-none text-center"
                 >
                   📅 Kalendarz
@@ -1623,9 +1263,9 @@ export default function Home() {
               activeCategory === "Wyzwania"
                 ? "Szukaj wyzwania, kombinacji lub autora..."
                 : activeCategory === "Siła"
-                ? "Szukaj ćwiczenia siłowego, partii mięśniowej lub sprzętu (np. Barbell, Kettlebell)..."
+                ? "Szukaj ćwiczenia siłowego, partii mięśniowej lub sprzętu..."
                 : activeCategory === "Rozciąganie"
-                ? "Szukaj rozciągania lub partii (np. Pigeon, PNF, Biodra, Kostka)..."
+                ? "Szukaj rozciągania lub partii (np. Pigeon, PNF, Biodra)..."
                 : "Szukaj tricku, ćwiczenia, elementu..."
             }
             value={searchTerm}
@@ -1749,7 +1389,16 @@ export default function Home() {
                             </span>
                             {canDelete && (
                               <button
-                                onClick={() => handleDeleteChallenge(ch)}
+                                onClick={async () => {
+                                  if (!confirm(`Usunąć wyzwanie "${ch.title}"?`)) return;
+                                  const { error } = await supabase
+                                    .from("challenges")
+                                    .delete()
+                                    .eq("id", ch.id);
+                                  if (!error) {
+                                    setChallenges((prev) => prev.filter((x) => x.id !== ch.id));
+                                  }
+                                }}
                                 className="text-xs text-neutral-500 hover:text-red-400 px-1.5 py-0.5 bg-neutral-950 border border-neutral-800 rounded-lg"
                               >
                                 🗑️
@@ -1779,9 +1428,7 @@ export default function Home() {
                         )}
 
                         {ch.description && (
-                          <p className="text-xs text-neutral-300 leading-relaxed">
-                            {ch.description}
-                          </p>
+                          <p className="text-xs text-neutral-300 leading-relaxed">{ch.description}</p>
                         )}
 
                         {ch.video_url && (
@@ -1824,7 +1471,7 @@ export default function Home() {
           </div>
         )}
 
-        {/* SEKCJA DIETA: WORK IN PROGRESS */}
+        {/* SEKCJA DIETA */}
         {activeCategory === "Dieta" && (
           <div className="py-16 px-4 text-center border border-neutral-800/80 bg-neutral-900/40 rounded-3xl space-y-3 my-4">
             <div className="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-2xl">
@@ -1834,12 +1481,10 @@ export default function Home() {
               <span className="text-[10px] font-bold uppercase tracking-widest text-amber-400 bg-amber-950/50 border border-amber-800/60 px-2.5 py-0.5 rounded-full">
                 Moduł w budowie
               </span>
-              <h2 className="text-xl md:text-2xl font-black text-white pt-1">
-                Work in Progress
-              </h2>
+              <h2 className="text-xl md:text-2xl font-black text-white pt-1">Work in Progress</h2>
             </div>
             <p className="text-neutral-400 text-xs md:text-sm max-w-md mx-auto leading-relaxed">
-              Sekcja żywienia, nawodnienia, elektrolitów i regeneracji około-treningowej jest obecnie w przygotowaniu. Wkrótce pojawią się tu konkretne wskazówki pod obciążenia akrobatyczne.
+              Sekcja żywienia, nawodnienia, elektrolitów i regeneracji około-treningowej jest obecnie w przygotowaniu.
             </p>
           </div>
         )}
@@ -1874,9 +1519,10 @@ export default function Home() {
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 {visibleWorkouts.map((wo) => {
-                  const includedExercises = exercises.filter((ex) =>
-                    wo.exercise_ids?.includes(ex.id)
-                  );
+                  const includedExercises = (wo.exercise_ids || [])
+                    .map((id) => exercises.find((ex) => ex.id === id))
+                    .filter((ex): ex is Exercise => Boolean(ex));
+
                   return (
                     <div
                       key={wo.id}
@@ -1928,13 +1574,16 @@ export default function Home() {
                         </p>
                         {includedExercises.map((ex, i) => (
                           <div
-                            key={ex.id}
+                            key={`${ex.id}-${i}`}
                             className="flex items-center justify-between p-1.5 bg-neutral-950 rounded-lg text-xs"
                           >
                             <span className="text-neutral-300 truncate max-w-[200px]">
                               {i + 1}. {ex.title}
                             </span>
-                            <Link href={`/exercise/${ex.id}`} className="text-emerald-400 text-[11px] shrink-0">
+                            <Link
+                              href={`/exercise/${ex.id}`}
+                              className="text-emerald-400 text-[11px] shrink-0"
+                            >
                               Metodyka →
                             </Link>
                           </div>
@@ -1971,7 +1620,9 @@ export default function Home() {
                 return (
                   <div
                     key={item.id}
-                    onClick={() => toggleExpand(item.id)}
+                    onClick={() =>
+                      setExpandedCardIds((prev) => ({ ...prev, [item.id]: !prev[item.id] }))
+                    }
                     className={`border rounded-2xl p-4 transition-all duration-300 select-none cursor-pointer flex flex-col justify-between text-left ${
                       isMastered
                         ? "bg-emerald-950/20 border-emerald-500/60 shadow-md"
@@ -1989,7 +1640,11 @@ export default function Home() {
                           <span className="text-[10px] text-neutral-400 truncate max-w-[100px]">
                             {item.difficulty}
                           </span>
-                          <span className={`text-[10px] text-neutral-500 transition-transform ${isExpanded ? "rotate-180" : ""}`}>
+                          <span
+                            className={`text-[10px] text-neutral-500 transition-transform ${
+                              isExpanded ? "rotate-180" : ""
+                            }`}
+                          >
                             ▼
                           </span>
                         </div>
@@ -2004,7 +1659,11 @@ export default function Home() {
                       )}
 
                       <div className="flex items-start justify-between gap-2">
-                        <h3 className={`text-base font-bold ${isMastered ? "text-emerald-300" : "text-white"}`}>
+                        <h3
+                          className={`text-base font-bold ${
+                            isMastered ? "text-emerald-300" : "text-white"
+                          }`}
+                        >
                           {item.title}
                         </h3>
 
@@ -2040,7 +1699,10 @@ export default function Home() {
                         </p>
 
                         {isSpotify && primaryMedia && (
-                          <div className="mt-2 rounded-xl overflow-hidden" onClick={(e) => e.stopPropagation()}>
+                          <div
+                            className="mt-2 rounded-xl overflow-hidden"
+                            onClick={(e) => e.stopPropagation()}
+                          >
                             <iframe
                               src={primaryMedia}
                               width="100%"
@@ -2053,16 +1715,27 @@ export default function Home() {
 
                         <div className="flex items-center justify-between pt-1">
                           {currentUser?.role === "coach" ? (
-                            <div className="flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
+                            <div
+                              className="flex items-center gap-1.5"
+                              onClick={(e) => e.stopPropagation()}
+                            >
                               <button
                                 onClick={(e) => {
                                   e.stopPropagation();
                                   setEditingExerciseId(item.id);
-                                  const exSources = item.sources && item.sources.length > 0 ? item.sources : (item.video_url ? [item.video_url] : [""]);
+                                  const exSources =
+                                    item.sources && item.sources.length > 0
+                                      ? item.sources
+                                      : item.video_url
+                                      ? [item.video_url]
+                                      : [""];
                                   setFormData({
                                     title: item.title,
                                     category: item.category,
-                                    subcategory: item.subcategory || SUBCATEGORIES_CONFIG[item.category][1] || "",
+                                    subcategory:
+                                      item.subcategory ||
+                                      SUBCATEGORIES_CONFIG[item.category][1] ||
+                                      "",
                                     equipment: item.equipment || EQUIPMENT_LIST[1],
                                     difficulty: item.difficulty,
                                     short_description: item.short_description || "",
@@ -2080,7 +1753,10 @@ export default function Home() {
                                 onClick={async (e) => {
                                   e.stopPropagation();
                                   if (!confirm(`Usunąć ${item.title}?`)) return;
-                                  const { error } = await supabase.from("exercises").delete().eq("id", item.id);
+                                  const { error } = await supabase
+                                    .from("exercises")
+                                    .delete()
+                                    .eq("id", item.id);
                                   if (!error) setExercises((p) => p.filter((x) => x.id !== item.id));
                                 }}
                                 className="text-xs bg-red-950/40 text-red-400 px-2 py-1 rounded-lg border border-red-900/50"
@@ -2113,325 +1789,55 @@ export default function Home() {
           ))}
       </div>
 
-      {/* MODAL KALENDARZA CELÓW I STARTÓW */}
-      {isCompManagerOpen && (
-        <div className="fixed inset-0 bg-black/85 backdrop-blur-sm flex items-center justify-center p-3.5 z-50">
-          <div className="bg-neutral-900 border border-neutral-800 rounded-3xl p-5 w-full max-w-2xl shadow-2xl max-h-[92vh] overflow-y-auto space-y-4 text-left">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-neutral-800 pb-3">
-              <div>
-                <h2 className="text-base md:text-lg font-black text-white flex items-center gap-2">
-                  <span>📅</span> Kalendarz Celów & Startów
-                </h2>
-                <p className="text-[11px] text-neutral-400">
-                  Twoje cele pokazują się na stronie głównej. Tutaj sprawdzisz też cele reszty ekipy.
-                </p>
-              </div>
-              <button
-                onClick={() => {
-                  setIsCompManagerOpen(false);
-                  setEditingCompId(null);
-                  setCompForm({ name: "", date: "", location: "" });
-                  setSelectedCalendarDate(null);
-                }}
-                className="text-neutral-400 hover:text-white text-xs bg-neutral-950 border border-neutral-800 px-2.5 py-1 rounded-xl"
-              >
-                ✕ Zamknij
-              </button>
-            </div>
+      {/* WYDZIELONE MODALE */}
+      {currentUser && (
+        <>
+          <CalendarModal
+            isOpen={isCompManagerOpen}
+            onClose={() => setIsCompManagerOpen(false)}
+            currentUser={currentUser}
+            competitions={competitions}
+            setCompetitions={setCompetitions}
+            myCompetitions={myCompetitions}
+            calculatePhase={calculateCompetitionPhase}
+          />
 
-            {/* PRZEŁĄCZNIK WIDOKU KALENDARZA: EKIPA VS MOJE */}
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-1 bg-neutral-950 border border-neutral-800 p-1 rounded-xl">
-                <button
-                  type="button"
-                  onClick={() => setCalendarScope("team")}
-                  className={`px-3 py-1 rounded-lg text-xs font-bold transition-all ${
-                    calendarScope === "team"
-                      ? "bg-emerald-500 text-black"
-                      : "text-neutral-400 hover:text-white"
-                  }`}
-                >
-                  👥 Cała ekipa ({competitions.length})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setCalendarScope("mine")}
-                  className={`px-3 py-1 rounded-lg text-xs font-bold transition-all ${
-                    calendarScope === "mine"
-                      ? "bg-emerald-500 text-black"
-                      : "text-neutral-400 hover:text-white"
-                  }`}
-                >
-                  👤 Tylko moje ({myCompetitions.length})
-                </button>
-              </div>
+          <FeedbackModal
+            isOpen={isFeedbackModalOpen}
+            onClose={() => {
+              setIsFeedbackModalOpen(false);
+              checkUnreadBadges(currentUser);
+            }}
+            currentUser={currentUser}
+            exercises={exercises}
+          />
 
-              {/* NAWIGACJA PO MIESIĄCACH */}
-              <div className="flex items-center gap-2 bg-neutral-950 border border-neutral-800 px-2.5 py-1 rounded-xl">
-                <button
-                  type="button"
-                  onClick={() =>
-                    setCalendarMonth(
-                      new Date(calendarMonth.getFullYear(), calendarMonth.getMonth() - 1, 1)
-                    )
-                  }
-                  className="text-neutral-400 hover:text-emerald-400 px-1.5 text-sm font-bold"
-                >
-                  ‹
-                </button>
-                <span className="text-xs font-extrabold text-white min-w-[115px] text-center">
-                  {POLISH_MONTHS[calendarMonth.getMonth()]} {calendarMonth.getFullYear()}
-                </span>
-                <button
-                  type="button"
-                  onClick={() =>
-                    setCalendarMonth(
-                      new Date(calendarMonth.getFullYear(), calendarMonth.getMonth() + 1, 1)
-                    )
-                  }
-                  className="text-neutral-400 hover:text-emerald-400 px-1.5 text-sm font-bold"
-                >
-                  ›
-                </button>
-              </div>
-            </div>
+          <WorkoutBuilderModal
+            isOpen={isWorkoutModalOpen}
+            onClose={() => setIsWorkoutModalOpen(false)}
+            currentUser={currentUser}
+            exercises={exercises}
+            onWorkoutCreated={(newWorkout) => {
+              setWorkouts((prev) => [newWorkout, ...prev]);
+              setIsWorkoutModalOpen(false);
+              setActiveCategory("Własne treningi");
+              if (
+                confirm(
+                  `Trening "${newWorkout.title}" zapisany! Czy chcesz go teraz odpalić na sali?`
+                )
+              ) {
+                setActiveSessionWorkout(newWorkout);
+              }
+            }}
+          />
 
-            {/* SIATKA MIESIĘCZNA KALENDARZA */}
-            <div className="bg-neutral-950/90 border border-neutral-800 rounded-2xl p-3 space-y-1.5">
-              <div className="grid grid-cols-7 gap-1 text-center">
-                {WEEKDAYS_SHORT.map((day) => (
-                  <span key={day} className="text-[10px] font-bold text-neutral-500 uppercase py-1">
-                    {day}
-                  </span>
-                ))}
-              </div>
-
-              <div className="grid grid-cols-7 gap-1">
-                {calendarDaysGrid.map((cell, idx) => {
-                  if (!cell.dateStr || !cell.dayNum) {
-                    return <div key={`empty-${idx}`} className="h-14 rounded-xl bg-neutral-900/20" />;
-                  }
-
-                  const dayEvents = calendarEvents.filter((ev) => ev.date === cell.dateStr);
-                  const hasMine = dayEvents.some(
-                    (ev) =>
-                      currentUser &&
-                      ev.owner_username?.trim().toLowerCase() ===
-                        currentUser.username.trim().toLowerCase()
-                  );
-                  const isToday = cell.dateStr === new Date().toISOString().split("T")[0];
-                  const isSelected = selectedCalendarDate === cell.dateStr;
-
-                  return (
-                    <button
-                      key={cell.dateStr}
-                      type="button"
-                      onClick={() => {
-                        setSelectedCalendarDate(cell.dateStr);
-                        setCompForm((prev) => ({ ...prev, date: cell.dateStr! }));
-                      }}
-                      className={`h-14 rounded-xl border p-1 flex flex-col justify-between text-left transition-all ${
-                        isSelected
-                          ? "bg-emerald-500/20 border-emerald-400"
-                          : hasMine
-                          ? "bg-emerald-950/30 border-emerald-600/60 hover:border-emerald-400"
-                          : dayEvents.length > 0
-                          ? "bg-amber-950/25 border-amber-500/40 hover:border-amber-400"
-                          : "bg-neutral-900/50 border-neutral-800/80 hover:border-neutral-700"
-                      }`}
-                    >
-                      <div className="flex items-center justify-between w-full">
-                        <span
-                          className={`text-[11px] font-bold ${
-                            isToday
-                              ? "bg-emerald-500 text-black px-1.5 rounded-full"
-                              : "text-neutral-300"
-                          }`}
-                        >
-                          {cell.dayNum}
-                        </span>
-                        {dayEvents.length > 0 && (
-                          <span className="text-[9px] font-extrabold px-1 rounded bg-neutral-950 text-emerald-300">
-                            {dayEvents.length}
-                          </span>
-                        )}
-                      </div>
-
-                      {dayEvents.length > 0 && (
-                        <span className="text-[9px] leading-tight truncate w-full text-neutral-200 font-medium">
-                          {dayEvents[0].owner_username ? `${dayEvents[0].owner_username}: ` : ""}
-                          {dayEvents[0].name}
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* FORMULARZ DODAWANIA WŁASNEGO CELU / WYDARZENIA (DLA KAŻDEGO ZALOGOWANEGO) */}
-            {currentUser && (
-              <form
-                onSubmit={handleSaveCompetition}
-                className="p-3.5 bg-neutral-950/80 border border-neutral-800 rounded-2xl space-y-2.5 text-xs"
-              >
-                <span className="text-[11px] font-bold text-emerald-400 block">
-                  {editingCompId
-                    ? "✏️ Edytuj swój cel / start"
-                    : selectedCalendarDate
-                    ? `➕ Dodaj swój cel na dzień ${selectedCalendarDate}`
-                    : "➕ Dodaj nowy cel lub start"}
-                </span>
-                <input
-                  type="text"
-                  required
-                  placeholder="Nazwa celu lub zawodów (np. Czysty Cork na macie / Puchar Polski)..."
-                  value={compForm.name}
-                  onChange={(e) => setCompForm({ ...compForm, name: e.target.value })}
-                  className="w-full bg-neutral-900 border border-neutral-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500"
-                />
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  <input
-                    type="date"
-                    required
-                    value={compForm.date}
-                    onChange={(e) => setCompForm({ ...compForm, date: e.target.value })}
-                    className="bg-neutral-900 border border-neutral-800 rounded-xl px-3 py-1.5 text-xs text-white"
-                  />
-                  <input
-                    type="text"
-                    placeholder="Miejsce / Notatka (opcjonalnie)..."
-                    value={compForm.location}
-                    onChange={(e) => setCompForm({ ...compForm, location: e.target.value })}
-                    className="bg-neutral-900 border border-neutral-800 rounded-xl px-3 py-1.5 text-xs text-white"
-                  />
-                </div>
-                <div className="flex justify-end gap-2 pt-1">
-                  {editingCompId && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setEditingCompId(null);
-                        setCompForm({ name: "", date: "", location: "" });
-                      }}
-                      className="px-3 py-1.5 bg-neutral-800 rounded-xl"
-                    >
-                      Anuluj
-                    </button>
-                  )}
-                  <button
-                    type="submit"
-                    className="bg-emerald-500 hover:bg-emerald-400 text-black font-extrabold px-4 py-1.5 rounded-xl"
-                  >
-                    {editingCompId ? "Zapisz zmiany" : "+ Dodaj do kalendarza"}
-                  </button>
-                </div>
-              </form>
-            )}
-
-            {/* LISTA CELÓW W WYBRANYM WIDOKU / DNIU */}
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-bold text-neutral-400">
-                  {selectedCalendarDate
-                    ? `Wydarzenia w dniu ${selectedCalendarDate}:`
-                    : calendarScope === "mine"
-                    ? "Wszystkie Twoje cele i starty:"
-                    : "Wszystkie cele i starty ekipy:"}
-                </span>
-                {selectedCalendarDate && (
-                  <button
-                    type="button"
-                    onClick={() => setSelectedCalendarDate(null)}
-                    className="text-[11px] text-emerald-400 hover:underline"
-                  >
-                    Pokaż wszystkie daty
-                  </button>
-                )}
-              </div>
-
-              {(selectedCalendarDate
-                ? calendarEvents.filter((c) => c.date === selectedCalendarDate)
-                : calendarEvents
-              ).length === 0 ? (
-                <div className="text-center py-6 text-neutral-500 text-xs border border-neutral-800/80 rounded-2xl">
-                  Brak zaplanowanych celów w tym widoku.
-                </div>
-              ) : (
-                (selectedCalendarDate
-                  ? calendarEvents.filter((c) => c.date === selectedCalendarDate)
-                  : calendarEvents
-                ).map((comp) => {
-                  const isMine =
-                    !!currentUser &&
-                    comp.owner_username?.trim().toLowerCase() ===
-                      currentUser.username.trim().toLowerCase();
-                  const canEdit = isMine || currentUser?.role === "coach";
-
-                  return (
-                    <div
-                      key={comp.id}
-                      className={`p-3 rounded-2xl border text-xs flex items-center justify-between gap-2 ${
-                        isMine
-                          ? "bg-emerald-950/25 border-emerald-500/50"
-                          : "bg-neutral-950/80 border-neutral-800"
-                      }`}
-                    >
-                      <div className="space-y-0.5">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <h4 className="font-bold text-white text-xs">{comp.name}</h4>
-                          {comp.owner_username && (
-                            <span
-                              className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                                isMine
-                                  ? "bg-emerald-500 text-black"
-                                  : "bg-neutral-800 text-amber-300"
-                              }`}
-                            >
-                              👤 {comp.owner_username}
-                            </span>
-                          )}
-                        </div>
-                        <span className="text-[11px] text-neutral-400 block">
-                          📅 {comp.date} {comp.location && `| 📍 ${comp.location}`}
-                        </span>
-                        {isMine && (
-                          <span className="text-[10px] font-bold text-emerald-300 block">
-                            ⚡ {calculateCompetitionPhase(comp.date)}
-                          </span>
-                        )}
-                      </div>
-
-                      {canEdit && (
-                        <div className="flex items-center gap-1 shrink-0">
-                          <button
-                            onClick={() => {
-                              setEditingCompId(comp.id);
-                              setCompForm({
-                                name: comp.name,
-                                date: comp.date,
-                                location: comp.location || "",
-                              });
-                            }}
-                            className="bg-neutral-800 px-2 py-1 rounded-lg text-[11px]"
-                          >
-                            ✏️
-                          </button>
-                          <button
-                            onClick={() => handleDeleteCompetition(comp)}
-                            className="bg-red-950/50 text-red-400 px-2 py-1 rounded-lg text-[11px]"
-                          >
-                            🗑️
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  );
-                })
-              )}
-            </div>
-          </div>
-        </div>
+          <ActiveSessionOverlay
+            workout={activeSessionWorkout}
+            exercises={exercises}
+            onClose={() => setActiveSessionWorkout(null)}
+            onPublishToTimeline={handlePublishWorkoutToTimeline}
+          />
+        </>
       )}
 
       {/* MODAL DODAWANIA WYZWANIA */}
@@ -2473,7 +1879,9 @@ export default function Home() {
                         key={`${item.id}-${idx}`}
                         className="inline-flex items-center gap-1 bg-amber-500/20 border border-amber-500/50 text-amber-200 px-2 py-1 rounded-lg text-[11px] font-bold"
                       >
-                        <span>{idx + 1}. {item.title}</span>
+                        <span>
+                          {idx + 1}. {item.title}
+                        </span>
                         <button
                           type="button"
                           onClick={() =>
@@ -2528,13 +1936,15 @@ export default function Home() {
 
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
-                  <label className="text-neutral-400 font-semibold">2. Wideo pokazowe *</label>
+                  <label className="text-neutral-400 font-semibold">2. Wideo pokazowe</label>
                   <div className="flex bg-neutral-950 border border-neutral-800 rounded-lg p-0.5">
                     <button
                       type="button"
                       onClick={() => setChallengeUploadMode("file")}
                       className={`px-2 py-0.5 rounded-md text-[11px] font-semibold ${
-                        challengeUploadMode === "file" ? "bg-amber-500 text-black" : "text-neutral-400"
+                        challengeUploadMode === "file"
+                          ? "bg-amber-500 text-black"
+                          : "text-neutral-400"
                       }`}
                     >
                       📁 Plik wideo
@@ -2543,7 +1953,9 @@ export default function Home() {
                       type="button"
                       onClick={() => setChallengeUploadMode("link")}
                       className={`px-2 py-0.5 rounded-md text-[11px] font-semibold ${
-                        challengeUploadMode === "link" ? "bg-amber-500 text-black" : "text-neutral-400"
+                        challengeUploadMode === "link"
+                          ? "bg-amber-500 text-black"
+                          : "text-neutral-400"
                       }`}
                     >
                       🔗 Link YT/Drive
@@ -2555,7 +1967,8 @@ export default function Home() {
                   <label className="flex flex-col items-center justify-center w-full border-2 border-dashed border-neutral-700 hover:border-amber-500/60 bg-neutral-950/80 rounded-2xl p-3.5 cursor-pointer text-center">
                     {challengeFile ? (
                       <span className="text-amber-300 font-bold text-xs truncate max-w-[260px]">
-                        📹 {challengeFile.name} ({(challengeFile.size / (1024 * 1024)).toFixed(1)} MB)
+                        📹 {challengeFile.name} (
+                        {(challengeFile.size / (1024 * 1024)).toFixed(1)} MB)
                       </span>
                     ) : (
                       <div className="space-y-0.5">
@@ -2563,14 +1976,14 @@ export default function Home() {
                           Kliknij, aby wybrać wideo pokazowe z urządzenia
                         </span>
                         <span className="text-[10px] text-neutral-500 block">
-                          Do {MAX_CLOUDINARY_VIDEO_MB} MB (auto-kompresja Cloudinary)
+                          Do {MAX_CLOUDINARY_VIDEO_MB} MB
                         </span>
                       </div>
                     )}
                     <input
                       type="file"
                       accept="video/*"
-                      onChange={handleChallengeFileChange}
+                      onChange={(e) => setChallengeFile(e.target.files?.[0] || null)}
                       className="hidden"
                     />
                   </label>
@@ -2579,19 +1992,25 @@ export default function Home() {
                     type="url"
                     placeholder="https://youtube.com/... lub Google Drive"
                     value={challengeForm.video_url}
-                    onChange={(e) => setChallengeForm({ ...challengeForm, video_url: e.target.value })}
+                    onChange={(e) =>
+                      setChallengeForm({ ...challengeForm, video_url: e.target.value })
+                    }
                     className="w-full bg-neutral-950 border border-neutral-800 rounded-xl px-3 py-2 text-xs text-white"
                   />
                 )}
               </div>
 
               <div>
-                <label className="text-neutral-400 block mb-1 font-semibold">Zasady / Opis wyzwania</label>
+                <label className="text-neutral-400 block mb-1 font-semibold">
+                  Zasady / Opis wyzwania
+                </label>
                 <textarea
                   rows={2}
-                  placeholder="np. Czyste lądowanie bez podparcia, pełny swing między elementami..."
+                  placeholder="np. Czyste lądowanie bez podparcia..."
                   value={challengeForm.description}
-                  onChange={(e) => setChallengeForm({ ...challengeForm, description: e.target.value })}
+                  onChange={(e) =>
+                    setChallengeForm({ ...challengeForm, description: e.target.value })
+                  }
                   className="w-full bg-neutral-950 border border-neutral-800 rounded-xl px-3 py-2 text-xs text-white"
                 />
               </div>
@@ -2624,7 +2043,7 @@ export default function Home() {
         </div>
       )}
 
-      {/* MODAL REKOMENDACJI ASYSTENTA */}
+      {/* MODAL REKOMENDACJI */}
       {showRecommendationModal && recommendedSkill && (
         <div className="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3.5 z-50">
           <div className="bg-neutral-900 border border-emerald-500/50 rounded-3xl p-5 w-full max-w-sm shadow-2xl space-y-3 text-left">
@@ -2649,112 +2068,6 @@ export default function Home() {
                 Metodyka →
               </Link>
             </div>
-          </div>
-        </div>
-      )}
-
-      {/* TRYB SALI - MOBILNY */}
-      {activeSessionWorkout && (
-        <div className="fixed inset-0 bg-neutral-950 z-50 p-4 flex flex-col justify-between overflow-y-auto text-left">
-          <div className="max-w-md w-full mx-auto space-y-4">
-            <div className="flex items-center justify-between border-b border-neutral-800 pb-3">
-              <div>
-                <span className="text-[9px] uppercase font-bold tracking-widest bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 px-2 py-0.5 rounded-full">
-                  Tryb Sali (W Toku)
-                </span>
-                <h2 className="text-lg font-black text-white mt-0.5">{activeSessionWorkout.title}</h2>
-              </div>
-              <button
-                onClick={() => setActiveSessionWorkout(null)}
-                className="text-neutral-400 hover:text-white text-xs px-2"
-              >
-                ✕
-              </button>
-            </div>
-
-            <div className="grid grid-cols-2 gap-2 bg-neutral-900/80 border border-neutral-800 p-3 rounded-2xl">
-              <div>
-                <span className="text-[10px] font-bold text-neutral-500 uppercase block">
-                  Czas sesji:
-                </span>
-                <span className="text-2xl font-black font-mono text-emerald-400">
-                  {formatTimerDigits(sessionElapsedTime)}
-                </span>
-              </div>
-              <div>
-                <span className="text-[10px] font-bold text-neutral-500 uppercase block">
-                  Przerwa:
-                </span>
-                {restTimerSeconds !== null ? (
-                  <span className="text-2xl font-black font-mono text-amber-400 animate-pulse">
-                    {formatTimerDigits(restTimerSeconds)}
-                  </span>
-                ) : (
-                  <div className="flex gap-1 pt-1">
-                    {[30, 60, 90].map((s) => (
-                      <button
-                        key={s}
-                        onClick={() => handleStartRest(s)}
-                        className="bg-neutral-950 border border-neutral-800 text-[10px] px-1.5 py-0.5 rounded font-mono"
-                      >
-                        +{s}s
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </div>
-
-            <div className="space-y-2">
-              {activeSessionWorkout.exercise_ids.map((exId, idx) => {
-                const ex = exercises.find((e) => e.id === exId);
-                if (!ex) return null;
-                const isChecked = sessionCompletedIds.includes(ex.id);
-
-                return (
-                  <div
-                    key={ex.id}
-                    onClick={() => toggleSessionExerciseCheck(ex.id)}
-                    className={`p-3 rounded-xl border flex items-center justify-between text-xs cursor-pointer ${
-                      isChecked
-                        ? "bg-emerald-950/20 border-emerald-500/40 text-neutral-400"
-                        : "bg-neutral-900/60 border-neutral-800"
-                    }`}
-                  >
-                    <div className="flex items-center gap-2.5">
-                      <div
-                        className={`w-5 h-5 rounded border flex items-center justify-center text-[10px] font-bold ${
-                          isChecked
-                            ? "bg-emerald-500 border-emerald-500 text-black"
-                            : "border-neutral-700 bg-neutral-950"
-                        }`}
-                      >
-                        {isChecked && "✓"}
-                      </div>
-                      <span className={isChecked ? "line-through" : "text-white font-bold"}>
-                        {idx + 1}. {ex.title}
-                      </span>
-                    </div>
-
-                    <Link
-                      href={`/exercise/${ex.id}`}
-                      target="_blank"
-                      onClick={(e) => e.stopPropagation()}
-                      className="text-[11px] text-emerald-400 shrink-0"
-                    >
-                      Metodyka ↗
-                    </Link>
-                  </div>
-                );
-              })}
-            </div>
-
-            <button
-              onClick={() => handlePublishWorkoutToTimeline(activeSessionWorkout, formatTimerDigits(sessionElapsedTime))}
-              className="w-full bg-emerald-500 hover:bg-emerald-400 text-black font-extrabold text-xs py-2.5 rounded-xl shadow-lg mt-4"
-            >
-              Zakończ & Wrzuć na Timeline 🏆
-            </button>
           </div>
         </div>
       )}
@@ -2921,7 +2234,8 @@ export default function Home() {
                         ...formData,
                         category: newCat,
                         subcategory: SUBCATEGORIES_CONFIG[newCat][1] || "",
-                        difficulty: newCat === "Tricking" ? "Lvl 1: Fundamenty" : STANDARD_DIFFICULTIES[0],
+                        difficulty:
+                          newCat === "Tricking" ? "Lvl 1: Fundamenty" : STANDARD_DIFFICULTIES[0],
                       });
                     }}
                     className="w-full bg-neutral-950 border border-neutral-800 rounded-xl px-2 py-1.5 text-xs"
@@ -2935,13 +2249,7 @@ export default function Home() {
                 </div>
 
                 <div>
-                  <label className="text-neutral-400 block mb-1">
-                    {formData.category === "Siła"
-                      ? "Partia mięśniowa (12)"
-                      : formData.category === "Rozciąganie"
-                      ? "Obszar anatomiczny"
-                      : "Podkategoria"}
-                  </label>
+                  <label className="text-neutral-400 block mb-1">Podkategoria</label>
                   <select
                     value={formData.subcategory}
                     onChange={(e) => setFormData({ ...formData, subcategory: e.target.value })}
@@ -2961,7 +2269,7 @@ export default function Home() {
               {formData.category === "Siła" && (
                 <div>
                   <label className="text-amber-300 block mb-1 font-medium">
-                    🏋️ Wymagany sprzęt (12 kategorii)
+                    🏋️ Wymagany sprzęt
                   </label>
                   <select
                     value={formData.equipment}
@@ -3004,7 +2312,9 @@ export default function Home() {
                   required
                   placeholder="Krótki opis na kafelek..."
                   value={formData.short_description}
-                  onChange={(e) => setFormData({ ...formData, short_description: e.target.value })}
+                  onChange={(e) =>
+                    setFormData({ ...formData, short_description: e.target.value })
+                  }
                   className="w-full bg-neutral-950 border border-neutral-800 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-emerald-500"
                 />
               </div>
@@ -3098,7 +2408,12 @@ export default function Home() {
                     {formData.sources.length > 1 && (
                       <button
                         type="button"
-                        onClick={() => setFormData((p) => ({ ...p, sources: p.sources.filter((_, i) => i !== idx) }))}
+                        onClick={() =>
+                          setFormData((p) => ({
+                            ...p,
+                            sources: p.sources.filter((_, i) => i !== idx),
+                          }))
+                        }
                         className="text-red-400 px-1"
                       >
                         ✕
@@ -3121,88 +2436,6 @@ export default function Home() {
                   className="bg-emerald-500 text-black font-bold px-4 py-1.5 rounded-xl"
                 >
                   {editingExerciseId ? "Zapisz" : "Dodaj"}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* KREATOR TRENINGU */}
-      {isWorkoutModalOpen && (
-        <div className="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3.5 z-50">
-          <div className="bg-neutral-900 border border-neutral-800 rounded-3xl p-5 w-full max-w-lg shadow-2xl max-h-[92vh] overflow-y-auto space-y-3.5 text-left">
-            <h2 className="text-base font-bold text-white">🏋️ Nowy Trening</h2>
-            <form onSubmit={handleSaveStructuredWorkout} className="space-y-3 text-xs">
-              <div>
-                <label className="text-neutral-400 block mb-1">Nazwa *</label>
-                <input
-                  type="text"
-                  required
-                  placeholder="np. Trening Mocy + Cork..."
-                  value={workoutForm.title}
-                  onChange={(e) => setWorkoutForm({ ...workoutForm, title: e.target.value })}
-                  className="w-full bg-neutral-950 border border-neutral-800 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-emerald-500"
-                />
-              </div>
-
-              <div>
-                <label className="text-neutral-400 block mb-1">Opis</label>
-                <textarea
-                  rows={2}
-                  placeholder="Cele jednostki..."
-                  value={workoutForm.description}
-                  onChange={(e) => setWorkoutForm({ ...workoutForm, description: e.target.value })}
-                  className="w-full bg-neutral-950 border border-neutral-800 rounded-xl px-3 py-1.5 text-xs focus:outline-none focus:border-emerald-500"
-                />
-              </div>
-
-              {[
-                { label: "🔥 Rozgrzewka", key: "warmup_ids" as const, cat: "Rozciąganie" },
-                { label: "⚡ Siła / Plyo", key: "strength_ids" as const, cat: "Siła" },
-                { label: "🎯 Tricking", key: "skill_ids" as const, cat: "Tricking" },
-                { label: "🧘 Rozciąganie", key: "cooldown_ids" as const, cat: "Rozciąganie" },
-              ].map(({ label, key, cat }) => (
-                <div key={key} className="border border-neutral-800 bg-neutral-950/60 p-2.5 rounded-xl space-y-1">
-                  <span className="text-[11px] font-bold text-neutral-300 block">
-                    {label} ({workoutForm[key].length})
-                  </span>
-                  <div className="max-h-24 overflow-y-auto space-y-1">
-                    {exercises
-                      .filter((e) => e.category === cat || (cat === "Siła" && e.category === "Plyometria"))
-                      .map((ex) => (
-                        <div
-                          key={ex.id}
-                          onClick={() => toggleSelectExercise(key, ex.id)}
-                          className={`p-1.5 rounded-lg text-[11px] flex items-center justify-between cursor-pointer ${
-                            workoutForm[key].includes(ex.id)
-                              ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/40"
-                              : "hover:bg-neutral-900 text-neutral-400"
-                          }`}
-                        >
-                          <span className="truncate max-w-[230px]">{ex.title}</span>
-                          <span className="text-[10px] text-neutral-500 shrink-0">
-                            {ex.equipment ? `${ex.subcategory} • ${ex.equipment}` : ex.subcategory}
-                          </span>
-                        </div>
-                      ))}
-                  </div>
-                </div>
-              ))}
-
-              <div className="flex justify-end gap-2 pt-2 border-t border-neutral-800">
-                <button
-                  type="button"
-                  onClick={() => setIsWorkoutModalOpen(false)}
-                  className="px-3 py-1 text-neutral-400"
-                >
-                  Anuluj
-                </button>
-                <button
-                  type="submit"
-                  className="bg-emerald-500 text-black font-bold px-4 py-1.5 rounded-xl"
-                >
-                  Zapisz
                 </button>
               </div>
             </form>
